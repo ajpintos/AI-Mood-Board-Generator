@@ -1,5 +1,5 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
-import Anthropic from '@anthropic-ai/sdk';
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import Anthropic from "@anthropic-ai/sdk";
 
 const SYSTEM_PROMPT = `You are an expert UI/UX designer and creative director. Given a concept description, you generate a cohesive visual mood board specification as a JSON object.
 
@@ -38,43 +38,45 @@ Guidelines:
 - Be creative and bold, not generic`;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
   const { concept } = req.body as { concept?: string };
 
-  if (!concept || typeof concept !== 'string' || concept.trim().length === 0) {
-    return res.status(400).json({ error: 'Concept is required' });
+  if (!concept || typeof concept !== "string" || concept.trim().length === 0) {
+    return res.status(400).json({ error: "Concept is required" });
   }
 
   if (concept.length > 500) {
-    return res.status(400).json({ error: 'Concept must be 500 characters or less' });
+    return res
+      .status(400)
+      .json({ error: "Concept must be 500 characters or less" });
   }
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    return res.status(500).json({ error: 'API key not configured' });
+    return res.status(500).json({ error: "API key not configured" });
   }
 
   try {
     const client = new Anthropic({ apiKey });
 
     const response = await client.messages.create({
-      model: 'claude-sonnet-4-6',
+      model: "claude-haiku-4-5",
       max_tokens: 2048,
       system: SYSTEM_PROMPT,
       messages: [
         {
-          role: 'user',
+          role: "user",
           content: `Generate a complete mood board JSON for this concept: "${concept.trim()}"`,
         },
       ],
     });
 
-    const textBlock = response.content.find((b) => b.type === 'text');
-    if (!textBlock || textBlock.type !== 'text') {
-      return res.status(500).json({ error: 'No text response from AI' });
+    const textBlock = response.content.find((b) => b.type === "text");
+    if (!textBlock || textBlock.type !== "text") {
+      return res.status(500).json({ error: "No text response from AI" });
     }
 
     let jsonText = textBlock.text.trim();
@@ -84,11 +86,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const moodBoard = JSON.parse(jsonText) as unknown;
     return res.status(200).json(moodBoard);
   } catch (error: unknown) {
-    console.error('Claude API error:', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    if (message.includes('rate_limit')) {
-      return res.status(429).json({ error: 'Rate limit exceeded. Please try again in a moment.' });
+    console.error("Claude API error:", error);
+    const message = error instanceof Error ? error.message : "Unknown error";
+    if (message.includes("rate_limit")) {
+      return res
+        .status(429)
+        .json({ error: "Rate limit exceeded. Please try again in a moment." });
     }
-    return res.status(500).json({ error: 'Failed to generate mood board' });
+    return res.status(500).json({ error: "Failed to generate mood board" });
   }
 }

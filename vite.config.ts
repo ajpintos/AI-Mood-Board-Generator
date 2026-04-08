@@ -1,46 +1,58 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
-import type { Plugin, Connect } from 'vite'
-import type { IncomingMessage, ServerResponse } from 'http'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import type { Plugin, Connect } from "vite";
+import type { IncomingMessage, ServerResponse } from "http";
 
 function apiMiddlewarePlugin(): Plugin {
   return {
-    name: 'api-middleware',
+    name: "api-middleware",
     configureServer(server) {
       server.middlewares.use(
-        '/api/generate',
-        async (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
-          if (req.method !== 'POST') {
-            next()
-            return
+        "/api/generate",
+        async (
+          req: IncomingMessage,
+          res: ServerResponse,
+          next: Connect.NextFunction,
+        ) => {
+          if (req.method !== "POST") {
+            next();
+            return;
           }
 
           try {
-            const { default: Anthropic } = await import('@anthropic-ai/sdk')
-            const { loadEnv } = await import('vite')
-            const env = loadEnv('development', process.cwd(), '')
-            const apiKey = env.ANTHROPIC_API_KEY
+            const { default: Anthropic } = await import("@anthropic-ai/sdk");
+            const { loadEnv } = await import("vite");
+            const env = loadEnv("development", process.cwd(), "");
+            const apiKey = env.ANTHROPIC_API_KEY;
 
             if (!apiKey) {
-              res.writeHead(500, { 'Content-Type': 'application/json' })
-              res.end(JSON.stringify({ error: 'ANTHROPIC_API_KEY not set in .env file' }))
-              return
+              res.writeHead(500, { "Content-Type": "application/json" });
+              res.end(
+                JSON.stringify({
+                  error: "ANTHROPIC_API_KEY not set in .env file",
+                }),
+              );
+              return;
             }
 
-            const chunks: Buffer[] = []
-            req.on('data', (chunk: Buffer) => chunks.push(chunk))
-            await new Promise<void>((resolve) => req.on('end', resolve))
-            const body = JSON.parse(Buffer.concat(chunks).toString())
-            const { concept } = body
+            const chunks: Buffer[] = [];
+            req.on("data", (chunk: Buffer) => chunks.push(chunk));
+            await new Promise<void>((resolve) => req.on("end", resolve));
+            const body = JSON.parse(Buffer.concat(chunks).toString());
+            const { concept } = body;
 
-            if (!concept || typeof concept !== 'string' || concept.trim().length === 0) {
-              res.writeHead(400, { 'Content-Type': 'application/json' })
-              res.end(JSON.stringify({ error: 'Concept is required' }))
-              return
+            if (
+              !concept ||
+              typeof concept !== "string" ||
+              concept.trim().length === 0
+            ) {
+              res.writeHead(400, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ error: "Concept is required" }));
+              return;
             }
 
-            const client = new Anthropic({ apiKey })
+            const client = new Anthropic({ apiKey });
 
             const SYSTEM_PROMPT = `You are an expert UI/UX designer and creative director. Given a concept description, you generate a cohesive visual mood board specification as a JSON object.
 
@@ -76,45 +88,46 @@ Guidelines:
 - Only use Google Fonts that actually exist
 - cssPattern must use only CSS gradient functions (NO url()), be subtle and complement the palette
 - Make the card example realistic and specific to the concept
-- Be creative and bold, not generic`
+- Be creative and bold, not generic`;
 
             const response = await client.messages.create({
-              model: 'claude-sonnet-4-6',
+              model: "claude-haiku-4-5",
               max_tokens: 2048,
               system: SYSTEM_PROMPT,
               messages: [
                 {
-                  role: 'user',
+                  role: "user",
                   content: `Generate a complete mood board JSON for this concept: "${concept.trim()}"`,
                 },
               ],
-            })
+            });
 
-            const textBlock = response.content.find((b) => b.type === 'text')
-            if (!textBlock || textBlock.type !== 'text') {
-              throw new Error('No text response from AI')
+            const textBlock = response.content.find((b) => b.type === "text");
+            if (!textBlock || textBlock.type !== "text") {
+              throw new Error("No text response from AI");
             }
 
             // Extract JSON from the response (handle markdown code blocks)
-            let jsonText = textBlock.text.trim()
-            const jsonMatch = jsonText.match(/```(?:json)?\s*([\s\S]*?)```/)
-            if (jsonMatch) jsonText = jsonMatch[1].trim()
+            let jsonText = textBlock.text.trim();
+            const jsonMatch = jsonText.match(/```(?:json)?\s*([\s\S]*?)```/);
+            if (jsonMatch) jsonText = jsonMatch[1].trim();
 
-            const moodBoard = JSON.parse(jsonText)
-            res.writeHead(200, { 'Content-Type': 'application/json' })
-            res.end(JSON.stringify(moodBoard))
+            const moodBoard = JSON.parse(jsonText);
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(moodBoard));
           } catch (error: unknown) {
-            console.error('API error:', error)
-            const message = error instanceof Error ? error.message : 'Unknown error'
-            res.writeHead(500, { 'Content-Type': 'application/json' })
-            res.end(JSON.stringify({ error: message }))
+            console.error("API error:", error);
+            const message =
+              error instanceof Error ? error.message : "Unknown error";
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: message }));
           }
-        }
-      )
+        },
+      );
     },
-  }
+  };
 }
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), apiMiddlewarePlugin()],
-})
+});
